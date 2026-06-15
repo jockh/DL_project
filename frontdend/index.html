@@ -1,0 +1,351 @@
+﻿<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'self'; connect-src 'self' http://127.0.0.1:8000 http://localhost:8000; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline';"
+  />
+  <title>NutriVision Health</title>
+  <meta name="description" content="NutriVision Health food recognition and health management app." />
+  <script>
+    (() => {
+      const NativeWebSocket = window.WebSocket;
+
+      class DisabledLiveReloadSocket {
+        constructor(url) {
+          this.url = String(url || "");
+          this.readyState = 3;
+          setTimeout(() => {
+            if (typeof this.onclose === "function") this.onclose({ code: 1000 });
+          }, 0);
+        }
+
+        send() {}
+        close() {}
+        addEventListener(type, callback) {
+          if (type === "close" && typeof callback === "function") {
+            setTimeout(() => callback({ code: 1000 }), 0);
+          }
+        }
+        removeEventListener() {}
+      }
+
+      window.WebSocket = function patchedWebSocket(url, protocols) {
+        const target = String(url || "");
+        if (target.includes("127.0.0.1:5500") || target.includes("localhost:5500")) {
+          console.warn("Live Server WebSocket disabled to prevent page reload loop.");
+          return new DisabledLiveReloadSocket(url);
+        }
+
+        return protocols === undefined
+          ? new NativeWebSocket(url)
+          : new NativeWebSocket(url, protocols);
+      };
+
+      window.WebSocket.prototype = NativeWebSocket.prototype;
+    })();
+  </script>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-icon">NV</div>
+        <div>
+          <h1>NutriVision</h1>
+          <p>AI Health Companion</p>
+        </div>
+      </div>
+
+      <nav class="nav" aria-label="Main navigation">
+        <button type="button" class="nav-item active" data-section="dashboard">健康總覽</button>
+        <button type="button" class="nav-item" data-section="auth">帳號登入</button>
+        <button type="button" class="nav-item" data-section="recognition">食物辨識</button>
+        <button type="button" class="nav-item" data-section="jobs">辨識任務</button>
+        <button type="button" class="nav-item" data-section="nutrition">營養分析</button>
+        <button type="button" class="nav-item" data-section="history">飲食紀錄</button>
+        <button type="button" class="nav-item" data-section="goals">健康目標</button>
+        <button type="button" class="nav-item" data-section="settings">設定</button>
+        <button type="button" class="nav-item hidden" data-section="review" data-dev-only="true">Review 樣本管理</button>
+      </nav>
+
+      <div class="sidebar-card">
+        <p class="eyebrow">Backend</p>
+        <p id="apiStatus" class="status-dot">尚未檢查</p>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div>
+          <p class="eyebrow">NutriVision Health</p>
+          <h2 id="pageTitle">健康總覽</h2>
+        </div>
+        <div class="top-actions">
+          <button type="button" id="checkApiBtn" class="ghost-btn">檢查 API</button>
+          <button type="button" id="clearBtn" class="ghost-btn danger">重設畫面</button>
+        </div>
+      </header>
+
+      <section id="auth" class="section">
+        <div class="auth-grid">
+          <div id="authLoggedOutPanel" class="auth-card">
+            <div class="panel-header">
+              <div>
+                <p class="eyebrow">Account</p>
+                <h3>登入</h3>
+              </div>
+            </div>
+            <div class="auth-form">
+              <label>Email<input id="loginEmailInput" type="email" autocomplete="email" placeholder="test@example.com" /></label>
+              <label>Password<input id="loginPasswordInput" type="password" autocomplete="current-password" placeholder="Password" /></label>
+              <button type="button" id="loginBtn" class="primary-btn">登入</button>
+            </div>
+          </div>
+
+          <div id="registerPanel" class="auth-card">
+            <div class="panel-header">
+              <div>
+                <p class="eyebrow">New Account</p>
+                <h3>註冊</h3>
+              </div>
+            </div>
+            <div class="auth-form">
+              <label>Email<input id="registerEmailInput" type="email" autocomplete="email" /></label>
+              <label>Username<input id="registerUsernameInput" type="text" autocomplete="username" /></label>
+              <label>Full Name<input id="registerFullNameInput" type="text" autocomplete="name" /></label>
+              <label>Password<input id="registerPasswordInput" type="password" autocomplete="new-password" /></label>
+              <button type="button" id="registerBtn" class="primary-btn">註冊</button>
+            </div>
+          </div>
+
+          <div id="authLoggedInPanel" class="user-profile-card hidden">
+            <div class="panel-header">
+              <div>
+                <p class="eyebrow">Signed In</p>
+                <h3 id="currentUserEmail">--</h3>
+              </div>
+              <span id="currentUserRole" class="role-badge">--</span>
+            </div>
+            <p>Name: <span id="currentUserName">--</span></p>
+            <div class="button-row">
+              <button type="button" id="refreshMeBtn" class="ghost-btn">重新讀取帳號</button>
+              <button type="button" id="loadSessionsBtn" class="ghost-btn">載入 Sessions</button>
+              <button type="button" id="openReviewBtn" class="ghost-btn hidden" data-dev-only="true">Review 樣本管理</button>
+              <button type="button" id="openAdminConsoleBtn" data-admin-only="true" class="ghost-btn hidden">Admin Console</button>
+              <button type="button" id="logoutBtn" class="ghost-btn danger">登出</button>
+              <button type="button" id="logoutAllBtn" class="ghost-btn danger">登出所有裝置</button>
+            </div>
+            <div id="sessionList" class="recent-list empty">尚未載入 sessions</div>
+          </div>
+        </div>
+      </section>
+
+      <section id="dashboard" class="section active">
+        <div class="hero-card">
+          <div>
+            <p class="eyebrow">Today</p>
+            <h3>用 AI 快速辨識餐點，建立清楚的飲食紀錄。</h3>
+            <p>登入後即可上傳圖片、建立食物辨識任務，並保存你的近期辨識紀錄。</p>
+          </div>
+          <button type="button" class="primary-btn" data-goto="recognition">開始辨識</button>
+        </div>
+
+        <div class="metric-grid">
+          <article class="metric-card"><p>今日辨識</p><h3 id="todayCount">0</h3><span>meals</span></article>
+          <article class="metric-card"><p>已分類</p><h3 id="classifiedCount">0</h3><span>items</span></article>
+          <article class="metric-card"><p>不確定</p><h3 id="uncertainCount">0</h3><span>items</span></article>
+          <article class="metric-card"><p>熱量目標</p><h3>--</h3><span>kcal</span></article>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header"><div><p class="eyebrow">Recent</p><h3>最近紀錄</h3></div></div>
+          <div id="recentList" class="recent-list empty">目前沒有紀錄，請先完成一次食物辨識</div>
+        </div>
+      </section>
+
+      <section id="recognition" class="section">
+        <div class="recognition-layout">
+          <div class="panel upload-panel">
+            <div class="panel-header"><div><p class="eyebrow">Recognition</p><h3>上傳食物圖片</h3></div></div>
+            <label class="upload-box" for="imageInput">
+              <input id="imageInput" type="file" accept="image/jpeg,image/png,image/webp" hidden />
+              <div id="previewArea" class="preview-area"><div><div class="upload-icon">+</div><p>選擇圖片</p><span>支援 JPG、PNG、WEBP</span></div></div>
+              <img id="previewImage" class="preview-image hidden" alt="Selected food preview" />
+            </label>
+
+            <div class="plate-size-panel">
+              <div class="field-label">餐盤直徑</div>
+              <div class="segmented-options" id="plateSizeOptions">
+                <label><input type="radio" name="plateSizeOption" value="small" />小盤 18cm</label>
+                <label><input type="radio" name="plateSizeOption" value="medium" checked />中盤 24cm</label>
+                <label><input type="radio" name="plateSizeOption" value="large" />大盤 28cm</label>
+                <label><input type="radio" name="plateSizeOption" value="custom" />自訂</label>
+              </div>
+              <label id="plateCustomField" class="custom-plate-field hidden">自訂直徑 cm
+                <input id="plateDiameterInput" type="number" min="10" max="50" step="0.1" placeholder="10 - 50" />
+              </label>
+            </div>
+
+            <div class="button-row">
+              <button type="button" id="uploadBtn" class="primary-btn">1. 上傳圖片</button>
+              <button type="button" id="inferBtn" class="primary-btn disabled" disabled>2. 開始辨識</button>
+            </div>
+            <div class="button-row">
+              <button type="button" id="foodResultBtn" class="ghost-btn disabled" disabled>查看食物結果</button>
+              <button type="button" id="visualizationBtn" class="ghost-btn disabled">產生 Debug 圖</button>
+            </div>
+            <div class="button-row">
+              <button type="button" id="refreshJobBtn" class="ghost-btn disabled" disabled>重新查詢工作</button>
+              <button type="button" id="cancelJobBtn" class="ghost-btn danger disabled" disabled>取消工作</button>
+            </div>
+
+            <div class="info-stack">
+              <div><span>Image ID</span><code id="imageIdText">尚未上傳</code></div>
+              <div><span>Job ID</span><code id="jobIdText">尚未建立</code></div>
+              <div><span>Visualization</span><code id="visualizationPathText">尚未產生</code></div>
+            </div>
+          </div>
+
+          <div class="panel result-panel">
+            <div class="panel-header"><div><p class="eyebrow">Result</p><h3>辨識結果</h3></div><button type="button" id="toggleJsonBtn" class="ghost-btn">顯示 JSON</button></div>
+            <div id="resultSummary" class="summary-card"><p>尚未有辨識結果。</p></div>
+            <div id="foodItems" class="food-items"></div>
+            <pre id="jsonOutput" class="json-output hidden"></pre>
+          </div>
+        </div>
+      </section>
+
+      <section id="nutrition" class="section">
+        <div class="panel"><p class="eyebrow">Nutrition</p><h3>營養分析</h3><p class="muted">營養目標與健康資料庫將在後續階段串接。</p></div>
+      </section>
+
+      <section id="jobs" class="section">
+        <div class="panel">
+          <div class="panel-header">
+            <div><p class="eyebrow">Jobs</p><h3>辨識任務中心</h3></div>
+            <div class="button-row">
+              <select id="jobStatusFilter">
+                <option value="">全部狀態</option>
+                <option value="queued">等待中</option>
+                <option value="processing">辨識中</option>
+                <option value="done">完成</option>
+                <option value="failed">失敗</option>
+                <option value="cancelled">已取消</option>
+              </select>
+              <button type="button" id="loadJobsBtn" class="primary-btn">重新整理任務</button>
+            </div>
+          </div>
+          <div id="jobCenterList" class="recent-list empty">尚未載入辨識任務</div>
+        </div>
+      </section>
+
+      <section id="history" class="section">
+        <div class="meal-history-layout">
+        <div class="panel">
+          <div class="panel-header">
+            <div><p class="eyebrow">Today</p><h3>今日營養摘要</h3></div>
+            <button type="button" id="refreshMealSummaryBtn" class="ghost-btn">重新整理</button>
+          </div>
+          <div class="metric-grid compact">
+            <article class="metric-card"><p>用餐次數</p><h3 id="mealTodayCount">0</h3><span>meals</span></article>
+            <article class="metric-card"><p>總熱量</p><h3 id="mealTodayCalories">0</h3><span>kcal</span></article>
+            <article class="metric-card"><p>蛋白質</p><h3 id="mealTodayProtein">0</h3><span>g</span></article>
+            <article class="metric-card"><p>脂肪</p><h3 id="mealTodayFat">0</h3><span>g</span></article>
+            <article class="metric-card"><p>碳水</p><h3 id="mealTodayCarbs">0</h3><span>g</span></article>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <div><p class="eyebrow">Trend</p><h3>熱量趨勢</h3></div>
+            <div class="button-row">
+              <select id="mealTrendGroup">
+                <option value="meal">每餐熱量</option>
+                <option value="day">每日總熱量</option>
+              </select>
+              <button type="button" id="loadMealTrendBtn" class="ghost-btn">更新趨勢</button>
+            </div>
+          </div>
+          <div id="mealTrendChart" class="trend-chart empty">尚無營養紀錄</div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <div><p class="eyebrow">History</p><h3>飲食紀錄</h3></div>
+            <div class="button-row">
+              <input id="mealDateFromInput" type="date" />
+              <input id="mealDateToInput" type="date" />
+              <select id="mealTypeFilter">
+                <option value="">全部餐別</option>
+                <option value="breakfast">早餐</option>
+                <option value="lunch">午餐</option>
+                <option value="dinner">晚餐</option>
+                <option value="snack">點心</option>
+                <option value="other">其他</option>
+              </select>
+              <button type="button" id="loadHistoryBtn" class="primary-btn">載入營養紀錄</button>
+              <button type="button" id="clearHistoryBtn" class="ghost-btn danger">清除本機紀錄</button>
+            </div>
+          </div>
+          <div id="historyList" class="recent-list empty">目前沒有飲食紀錄</div>
+        </div>
+        </div>
+      </section>
+
+      <section id="goals" class="section">
+        <div class="panel"><p class="eyebrow">Goals</p><h3>健康目標</h3><p class="muted">可先記錄目標，後續再與 health_data.db API 串接。</p></div>
+      </section>
+
+      <section id="settings" class="section">
+        <div class="panel">
+          <p class="eyebrow">Settings</p>
+          <h3>系統設定</h3>
+          <div class="setting-list">
+            <label>API Base URL<input id="apiBaseInput" type="text" value="http://127.0.0.1:8000" /></label>
+            <label>自動保存紀錄<select id="autoSaveInput"><option value="true">啟用</option><option value="false">停用</option></select></label>
+          </div>
+          <button type="button" id="saveSettingsBtn" class="primary-btn">儲存設定</button>
+        </div>
+      </section>
+
+      <section id="review" class="section hidden" data-dev-only="true">
+        <div class="panel">
+          <div class="panel-header"><div><p class="eyebrow">Developer Tools</p><h3>Review 樣本管理</h3></div><button type="button" id="reviewRefreshBtn" class="primary-btn">重新載入樣本</button></div>
+          <p class="muted">只有 developer 或 admin 可以使用 Review API。</p>
+          <div class="setting-list">
+            <label>Review Status<select id="reviewStatusFilter"><option value="">全部</option><option value="pending">pending</option><option value="labeled">labeled</option><option value="ignored">ignored</option></select></label>
+            <label>Decision Group<select id="reviewDecisionFilter"><option value="">全部</option><option value="unknown">unknown</option><option value="controversial">controversial</option></select></label>
+          </div>
+          <div id="reviewSamplesList" class="recent-list empty">尚未載入 review samples</div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="./config.js?v=20260524i"></script>
+  <script src="./services/storageService.js?v=20260524i"></script>
+  <script src="./services/authService.js?v=20260524i"></script>
+  <script src="./api/apiClient.js?v=20260524i"></script>
+  <script src="./api/authApi.js?v=20260524i"></script>
+  <script src="./api/uploadApi.js?v=20260524i"></script>
+  <script src="./api/inferenceApi.js?v=20260524i"></script>
+  <script src="./api/reviewApi.js?v=20260524i"></script>
+  <script src="./api/mealApi.js?v=20260615a"></script>
+  <script src="./api/adminApi.js?v=20260524i"></script>
+  <script src="./app.js?v=20260524i"></script>
+</body>
+</html>
+
+
+
+
+
+
+
+

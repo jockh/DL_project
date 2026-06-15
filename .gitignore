@@ -1,0 +1,47 @@
+# Environment and local secrets
+.env
+.env.*
+backend/.env
+backend/.env.*
+!.env.example
+!backend/.env.example
+
+# Python
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+
+# Runtime data and user uploads
+backend/data/db/
+backend/data/uploads/
+backend/data/temp/
+backend/data/outputs/
+backend/data/review/
+data/db/
+data/uploads/
+data/temp/
+data/outputs/
+
+# Logs
+*.log
+logs/
+backend/logs/
+
+# Local editor and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Build artifacts
+dist/
+build/
+*.egg-info/
+
+# Local one-off helper scripts
+/check.py
+/tt.py

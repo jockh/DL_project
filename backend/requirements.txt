@@ -1,0 +1,13 @@
+redis
+rq
+fastapi
+pydantic
+ultralytics
+python-dotenv
+openai
+pytest
+torch
+torchvision
+opencv-python
+numpy
+huggingface_hub

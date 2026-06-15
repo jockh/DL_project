@@ -1,0 +1,193 @@
+﻿<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'self'; connect-src 'self' http://127.0.0.1:8000 http://localhost:8000; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline';"
+  />
+  <title>NutriVision Admin Console</title>
+  <script>
+    (() => {
+      const NativeWebSocket = window.WebSocket;
+
+      class DisabledLiveReloadSocket {
+        constructor(url) {
+          this.url = String(url || "");
+          this.readyState = 3;
+          setTimeout(() => {
+            if (typeof this.onclose === "function") this.onclose({ code: 1000 });
+          }, 0);
+        }
+
+        send() {}
+        close() {}
+        addEventListener(type, callback) {
+          if (type === "close" && typeof callback === "function") {
+            setTimeout(() => callback({ code: 1000 }), 0);
+          }
+        }
+        removeEventListener() {}
+      }
+
+      window.WebSocket = function patchedWebSocket(url, protocols) {
+        const target = String(url || "");
+        if (target.includes("127.0.0.1:5500") || target.includes("localhost:5500")) {
+          console.warn("Live Server WebSocket disabled to prevent page reload loop.");
+          return new DisabledLiveReloadSocket(url);
+        }
+
+        return protocols === undefined
+          ? new NativeWebSocket(url)
+          : new NativeWebSocket(url, protocols);
+      };
+
+      window.WebSocket.prototype = NativeWebSocket.prototype;
+    })();
+  </script>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <main class="main" style="min-height: 100vh;">
+    <header class="topbar">
+      <div>
+        <p class="eyebrow">Access Control</p>
+        <h2>NutriVision Admin Console</h2>
+        <p id="currentUserText" class="muted">Checking session...</p>
+      </div>
+      <div class="top-actions">
+        <a class="ghost-btn" href="./index.html">App</a>
+        <button type="button" id="refreshBtn" class="ghost-btn">Refresh</button>
+        <button type="button" id="adminLogoutBtn" class="ghost-btn danger">Logout</button>
+      </div>
+    </header>
+
+    <section id="accessDenied" class="panel hidden">
+      <p class="eyebrow">Access Denied</p>
+      <h3>Permission Required</h3>
+      <p class="muted">This console is available to developer and admin accounts. User management requires admin role.</p>
+    </section>
+
+    <section id="developerTools" class="panel hidden">
+      <p class="eyebrow">Developer Tools</p>
+      <h3>Review Tools</h3>
+      <p class="muted">Developer accounts can use Review APIs, but cannot access admin user management.</p>
+      <a class="primary-btn" href="./index.html">Open Review Workspace</a>
+    </section>
+
+    <section id="userManagement" class="panel hidden">
+      <div class="panel-header">
+        <div>
+          <p class="eyebrow">Admin</p>
+          <h3>User Management</h3>
+        </div>
+        <button type="button" id="loadUsersBtn" class="primary-btn">Load Users</button>
+      </div>
+      <p class="muted">
+        Frontend visibility is only a convenience. All user-management actions are enforced by backend admin authorization.
+      </p>
+      <div class="setting-list">
+        <label>
+          Role Filter
+          <select id="userRoleFilter">
+            <option value="">All roles</option>
+            <option value="user">user</option>
+            <option value="developer">developer</option>
+            <option value="admin">admin</option>
+          </select>
+        </label>
+        <label>
+          Active Filter
+          <select id="userActiveFilter">
+            <option value="">All statuses</option>
+            <option value="true">active</option>
+            <option value="false">disabled</option>
+          </select>
+        </label>
+      </div>
+      <div id="usersTable" class="recent-list empty">No users loaded.</div>
+    </section>
+
+    <section id="auditLogs" class="panel hidden">
+      <div class="panel-header">
+        <div>
+          <p class="eyebrow">Audit</p>
+          <h3>Recent Audit Logs</h3>
+        </div>
+        <button type="button" id="loadAuditBtn" class="ghost-btn">Load Audit Logs</button>
+      </div>
+      <div class="setting-list">
+        <label>
+          Action
+          <input id="auditActionFilter" type="text" placeholder="admin_update_user_role" />
+        </label>
+        <label>
+          Target Type
+          <input id="auditTargetTypeFilter" type="text" placeholder="user" />
+        </label>
+      </div>
+      <div id="auditTable" class="recent-list empty">No audit logs loaded.</div>
+    </section>
+
+    <section id="workerStatus" class="panel hidden">
+      <div class="panel-header">
+        <div>
+          <p class="eyebrow">System</p>
+          <h3>Worker / Queue Status</h3>
+        </div>
+        <button type="button" id="loadWorkerStatusBtn" class="ghost-btn">Load Worker Status</button>
+      </div>
+      <div id="workerStatusTable" class="recent-list empty">No worker status loaded.</div>
+    </section>
+
+    <section id="systemMaintenance" class="panel hidden">
+      <div class="panel-header">
+        <div>
+          <p class="eyebrow">System</p>
+          <h3>System Maintenance</h3>
+        </div>
+        <button type="button" id="runTempCleanupBtn" class="primary-btn">Run Temp Cleanup</button>
+      </div>
+      <div class="setting-list">
+        <label>
+          Temp cleanup max age hours
+          <input id="tempCleanupMaxAgeHours" type="number" min="0" max="720" step="1" value="24" />
+        </label>
+        <label class="checkbox-row">
+          <input id="tempCleanupDryRun" type="checkbox" checked />
+          Dry run
+        </label>
+      </div>
+      <div id="tempCleanupResult" class="recent-list empty">No temp cleanup result.</div>
+    </section>
+
+    <section id="sessionManagement" class="panel hidden">
+      <div class="panel-header">
+        <div>
+          <p class="eyebrow">Security</p>
+          <h3>My Sessions</h3>
+        </div>
+        <button type="button" id="logoutAllBtn" class="ghost-btn danger">Logout All</button>
+      </div>
+      <div id="sessionsTable" class="recent-list empty">No sessions loaded.</div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="./config.js?v=20260524j"></script>
+  <script src="./services/storageService.js?v=20260524j"></script>
+  <script src="./services/authService.js?v=20260524j"></script>
+  <script src="./api/apiClient.js?v=20260524j"></script>
+  <script src="./api/authApi.js?v=20260524j"></script>
+  <script src="./api/adminApi.js?v=20260524j"></script>
+  <script src="./admin.js?v=20260524j"></script>
+</body>
+</html>
+
+
+
+
+
+
