@@ -63,7 +63,7 @@ The default API base URL is `http://127.0.0.1:8000`.
 
 ## OpenAI Nutrition Configuration
 
-The public repository never stores real API keys. Copy `backend/.env.example` to `backend/.env` and edit it locally.
+The public repository never stores real API keys. Copy `backend/.env.example` to `backend/.env` and edit it locally. To obtain complete food and nutritional information, add your own OpenAI API key to the `OPENAI_API_KEY` field and set `OPENAI_NUTRITION_ENABLED=True`.
 
 Safe default:
 
