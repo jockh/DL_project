@@ -3,7 +3,7 @@ rq
 
 fastapi
 uvicorn[standard]
-pydantic
+pydantic[email]
 python-dotenv
 python-multipart
 
@@ -12,8 +12,6 @@ argon2-cffi
 tzdata
 
 ultralytics
-torch
-torchvision
 opencv-python
 numpy
 pillow
